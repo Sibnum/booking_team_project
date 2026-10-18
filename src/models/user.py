@@ -21,17 +21,17 @@ class User(Base):
         String(255),
         unique=True,
         comment='Эл. почта пользователя',
-    )  # здесь поле не обязательное nullable = true
+    )
     phone: Mapped[str] = mapped_column(
         String(20),
         unique=True,
         comment='Телефон пользователя',
-    )  # здесь поле не обязательное nullable = true
+    )
     tg_id: Mapped[str] = mapped_column(
         String(50),
         unique=True,
         comment='ID Телеграмма пользователя',
-    )  # здесь поле не обязательное nullable = true
+    )
     password_hash: Mapped[str] = mapped_column(
         String(255),
         comment='Хэш пароля пользователя',
@@ -39,7 +39,7 @@ class User(Base):
     role: Mapped[UserRole] = mapped_column(
         String(20),
         comment='Роль пользователя',
-    )  # вот здесь по умолчанию наверно должен быть default=UserRole.USER
+    )
 
     @classmethod
     def hash_password(cls, password: str) -> str:
