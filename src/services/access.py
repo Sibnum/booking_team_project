@@ -1,5 +1,7 @@
-from core.enums import UserRole
-from core.errors import PermissionDeniedError
+"""Проверка прав доступа по ролям."""
+
+from shared.core.enums import UserRole
+from shared.core.errors import PermissionDeniedError
 
 ROLE_ADMIN = UserRole.ADMIN.value
 ROLE_MANAGER = UserRole.MANAGER.value

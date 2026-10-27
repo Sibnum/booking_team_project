@@ -1,10 +1,12 @@
-from typing import Generic, TypeVar
+"""Базовый CRUD-класс для репозиториев."""
+
+from typing import Any, Generic, TypeVar
 
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-ModelType = TypeVar("ModelType")
+ModelType = TypeVar('ModelType')
 
 
 class CRUDBase(Generic[ModelType]):
@@ -20,15 +22,25 @@ class CRUDBase(Generic[ModelType]):
         obj_id: int,
     ) -> ModelType | None:
         """Получить запись по id."""
-        result = await session.execute(
-            select(self.model).where(self.model.id == obj_id),
-        )
-        return result.scalar_one_or_none()
+        return await session.get(self.model, obj_id)
 
     async def get_multi(self, session: AsyncSession) -> list[ModelType]:
         """Получить все записи."""
         result = await session.execute(select(self.model))
         return list(result.scalars().all())
+
+    async def get_by_attribute(
+        self,
+        session: AsyncSession,
+        attribute: str,
+        value: Any,
+    ) -> ModelType | None:
+        """Получить запись по указанному атрибуту."""
+        column = getattr(self.model, attribute)
+        result = await session.execute(
+            select(self.model).where(column == value),
+        )
+        return result.scalar_one_or_none()
 
     async def create(
         self,
@@ -38,7 +50,19 @@ class CRUDBase(Generic[ModelType]):
         """Создать новую запись."""
         db_obj = self.model(**obj_in.model_dump())
         session.add(db_obj)
-        await session.commit()
+        await session.flush()
+        await session.refresh(db_obj)
+        return db_obj
+
+    async def create_from_dict(
+        self,
+        session: AsyncSession,
+        data: dict[str, Any],
+    ) -> ModelType:
+        """Создать новую запись из словаря."""
+        db_obj = self.model(**data)
+        session.add(db_obj)
+        await session.flush()
         await session.refresh(db_obj)
         return db_obj
 
@@ -53,15 +77,6 @@ class CRUDBase(Generic[ModelType]):
         for field, value in update_data.items():
             setattr(db_obj, field, value)
         session.add(db_obj)
-        await session.commit()
+        await session.flush()
         await session.refresh(db_obj)
         return db_obj
-
-    async def remove(
-        self,
-        session: AsyncSession,
-        db_obj: ModelType,
-    ) -> None:
-        """Удалить запись."""
-        await session.delete(db_obj)
-        await session.commit()

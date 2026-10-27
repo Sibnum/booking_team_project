@@ -1,8 +1,10 @@
+"""Репозиторий временных слотов."""
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from models.slot import Slot
 from repositories.base import CRUDBase
+from shared.models.slot import Slot
 
 
 class CRUDSlot(CRUDBase[Slot]):
