@@ -69,7 +69,7 @@ async def _ensure_manager_sees_user(
     """Менеджер может видеть только пользователей своего кафе."""
     await get_user(session, user_id)
 
-    if current_user.role == 'admin':
+    if current_user.role == UserRole.ADMIN.value:
         return
 
     cafe_id = await get_manager_cafe_id(session, current_user.id)
@@ -108,7 +108,7 @@ async def register_user(
     current_user: Annotated[User | None, Depends(get_optional_user)],
 ) -> User:
     """Регистрация. Доступна анониму, менеджеру и админу."""
-    if current_user is not None and current_user.role == 'user':
+    if current_user is not None and current_user.role == UserRole.USER.value:
         raise PermissionDeniedError('Нет прав на регистрацию пользователей.')
 
     password_value = data.password
@@ -189,7 +189,7 @@ async def update_user_by_id(
 ) -> User:
     """Обновление пользователя. Админ — любые поля, менеджер — профиль."""
     await _ensure_manager_sees_user(session, current_user, user_id)
-    is_admin = current_user.role == 'admin'
+    is_admin = current_user.role == UserRole.ADMIN.value
     fields = _prepare_update_fields(data, allow_admin_fields=is_admin)
     return await update_user(
         session=session,

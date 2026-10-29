@@ -5,7 +5,7 @@ from pydantic import BaseModel
 
 from api.v1.deps import DbSession
 from api.validators import validate_login
-from schemas.base import AuthSchema
+from schemas.base import AuthData
 from shared.core.security import create_access_token
 
 router = APIRouter(prefix='/auth', tags=['Аутентификация'])
@@ -30,10 +30,13 @@ class TokenResponse(BaseModel):
     },
 )
 async def login(
-    data: AuthSchema,
+    data: AuthData,
     session: DbSession,
 ) -> TokenResponse:
     """Проверяет логин/пароль и возвращает JWT."""
     user = await validate_login(data, session)
-    token = create_access_token(subject=user.id)
+    token = create_access_token(
+        subject=user.id,
+        extra_claims={'username': user.username},
+    )
     return TokenResponse(access_token=token)

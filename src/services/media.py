@@ -1,5 +1,6 @@
 """Бизнес-логика медиафайлов."""
 
+import logging
 import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,6 +11,8 @@ from shared.models.media import Media
 from validators import validate_media_file_name
 
 from .access import ensure_staff
+
+logger = logging.getLogger(__name__)
 
 
 async def get_media(
@@ -41,4 +44,10 @@ async def create_media(
         data={'file_name': file_name},
     )
     await session.commit()
+
+    logger.info(
+        'Загружен медиафайл id=%s: file_name=%s',
+        media.id,
+        file_name,
+    )
     return media

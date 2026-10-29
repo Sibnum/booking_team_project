@@ -37,10 +37,23 @@ def _slot_to_info(slot: Slot) -> TimeSlotInfo:
 async def list_slots(
     cafe_id: int,
     session: DbSession,
-    _: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(get_current_user)],
+    show_active: bool | None = None,
 ) -> list[TimeSlotInfo]:
-    """Возвращает список слотов."""
-    slots = await get_slots(session, cafe_id)
+    """Возвращает список слотов кафе.
+
+    Семантика параметра `show_active`:
+    - пользователь всегда видит только активные слоты (параметр игнорируется);
+    - менеджер по умолчанию видит активные, при явном значении — фильтр;
+    - администратор по умолчанию видит все слоты, при явном значении — фильтр.
+    """
+    if current_user.role == UserRole.USER.value:
+        is_active = True
+    elif current_user.role == UserRole.MANAGER.value:
+        is_active = True if show_active is None else show_active
+    else:
+        is_active = show_active
+    slots = await get_slots(session, cafe_id, is_active=is_active)
     return [_slot_to_info(s) for s in slots]
 
 
@@ -83,10 +96,15 @@ async def get_slot_by_id(
     cafe_id: int,
     slot_id: int,
     session: DbSession,
-    _: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(get_current_user)],
 ) -> TimeSlotInfo:
-    """Информация о слоте."""
-    slot = await get_slot(session, slot_id)
+    """Информация о слоте.
+
+    Администраторы и менеджеры видят все слоты, пользователи — только
+    активные.
+    """
+    include_inactive = current_user.role != UserRole.USER.value
+    slot = await get_slot(session, slot_id, include_inactive=include_inactive)
     if slot.cafe_id != cafe_id:
         raise NotFoundError(f'Слот {slot_id} не найден в кафе {cafe_id}.')
     return _slot_to_info(slot)

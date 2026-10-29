@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 
-from api.v1.deps import DbSession, get_current_admin, get_current_staff, get_current_user
+from api.v1.deps import DbSession, get_current_staff, get_current_user
 from schemas.cafe import CafeCreate, CafeInfo, CafeUpdate
 from services.cafe import (
     create_cafe,
@@ -28,10 +28,23 @@ def _cafe_to_info(cafe: Cafe) -> CafeInfo:
 @router.get('', response_model=list[CafeInfo], summary='Список кафе')
 async def list_cafes(
     session: DbSession,
-    _current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(get_current_user)],
+    show_active: bool | None = None,
 ) -> list[CafeInfo]:
-    """Возвращает список кафе."""
-    cafes = await get_cafes(session)
+    """Возвращает список кафе.
+
+    Семантика параметра `show_active`:
+    - пользователь всегда видит только активные кафе (параметр игнорируется);
+    - менеджер по умолчанию видит активные, при явном значении — фильтр;
+    - администратор по умолчанию видит все кафе, при явном значении — фильтр.
+    """
+    if current_user.role == UserRole.USER.value:
+        is_active = True
+    elif current_user.role == UserRole.MANAGER.value:
+        is_active = True if show_active is None else show_active
+    else:
+        is_active = show_active
+    cafes = await get_cafes(session, is_active=is_active)
     return [_cafe_to_info(cafe) for cafe in cafes]
 
 
@@ -44,10 +57,18 @@ async def list_cafes(
 async def create_cafe_endpoint(
     data: CafeCreate,
     session: DbSession,
-    current_user: Annotated[User, Depends(get_current_admin)],
+    current_user: Annotated[User, Depends(get_current_staff)],
 ) -> CafeInfo:
-    """Создание кафе."""
+    """Создание кафе.
+
+    Менеджер, создавший кафе, автоматически добавляется в его менеджеры,
+    иначе он не смог бы управлять этой записью (доступ только к своему кафе).
+    """
     payload = data.model_dump(exclude_unset=True)
+    managers_id = payload.get('managers_id')
+    if current_user.role == UserRole.MANAGER.value:
+        managers_id = list(dict.fromkeys((managers_id or []) + [current_user.id]))
+
     cafe = await create_cafe(
         session=session,
         actor_role=current_user.role,
@@ -56,7 +77,7 @@ async def create_cafe_endpoint(
         phone=payload['phone'],
         description=payload.get('description'),
         photo_id=payload.get('photo_id'),
-        managers_id=payload.get('managers_id'),
+        managers_id=managers_id,
     )
     return _cafe_to_info(cafe)
 
@@ -70,10 +91,15 @@ async def create_cafe_endpoint(
 async def get_cafe_by_id(
     cafe_id: int,
     session: DbSession,
-    _current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(get_current_user)],
 ) -> CafeInfo:
-    """Информация о кафе."""
-    cafe = await get_cafe(session, cafe_id)
+    """Информация о кафе.
+
+    Администраторы и менеджеры видят все кафе, пользователи — только
+    активные.
+    """
+    include_inactive = current_user.role != UserRole.USER.value
+    cafe = await get_cafe(session, cafe_id, include_inactive=include_inactive)
     return _cafe_to_info(cafe)
 
 

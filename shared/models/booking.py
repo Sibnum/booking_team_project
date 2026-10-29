@@ -45,6 +45,16 @@ class Booking(Base):
         Date,
         comment='Дата бронирования',
     )
+    remind_before_minutes: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+        comment='За сколько минут до начала напомнить (None — без напоминания)',
+    )
+    reminder_task_id: Mapped[str | None] = mapped_column(
+        String(155),
+        nullable=True,
+        comment='ID задачи Celery для напоминания',
+    )
     tables_slots: Mapped[list[BookingTablesSlot]] = relationship(
         BookingTablesSlot,
         lazy='selectin',

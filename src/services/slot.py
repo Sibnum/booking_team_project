@@ -1,5 +1,6 @@
 """Бизнес-логика временных слотов."""
 
+import logging
 from datetime import time
 from typing import Any
 
@@ -14,16 +15,27 @@ from validators import validate_slot_time_range
 
 from .access import ensure_cafe_access
 
+logger = logging.getLogger(__name__)
+
 SLOT_EDITABLE_FIELDS = frozenset(
-    {'start_time', 'end_time', 'description'},
+    {'start_time', 'end_time', 'description', 'is_active'},
 )
 SLOT_TIME_FIELDS = frozenset({'start_time', 'end_time'})
 
 
-async def get_slot(session: AsyncSession, slot_id: int) -> Slot:
-    """Возвращает активный слот по ID."""
+async def get_slot(
+    session: AsyncSession,
+    slot_id: int,
+    include_inactive: bool = False,
+) -> Slot:
+    """Возвращает слот по ID.
+
+    include_inactive=True — для персонала: «мягко удалённые» слоты видны.
+    """
     slot = await slot_crud.get(session=session, obj_id=slot_id)
-    if slot is None or not slot.is_active:
+    if slot is None:
+        raise NotFoundError(f'Слот {slot_id} не найден.')
+    if not slot.is_active and not include_inactive:
         raise NotFoundError(f'Слот {slot_id} не найден.')
     return slot
 
@@ -31,17 +43,21 @@ async def get_slot(session: AsyncSession, slot_id: int) -> Slot:
 async def get_slots(
     session: AsyncSession,
     cafe_id: int | None = None,
+    is_active: bool | None = None,
 ) -> list[Slot]:
-    """Возвращает список активных слотов."""
+    """Возвращает список слотов кафе.
+
+    is_active=None — все слоты; True — только активные; False — только неактивные.
+    """
     if cafe_id is None:
         slots = await slot_crud.get_multi(session=session)
     else:
         slots = await slot_crud.get_by_cafe(session=session, cafe_id=cafe_id)
 
-    return sorted(
-        (slot for slot in slots if slot.is_active),
-        key=lambda slot: slot.start_time,
-    )
+    if is_active is not None:
+        slots = [slot for slot in slots if slot.is_active == is_active]
+
+    return sorted(slots, key=lambda slot: slot.start_time)
 
 
 async def create_slot(
@@ -71,6 +87,14 @@ async def create_slot(
 
     slot = await slot_crud.create_from_dict(session=session, data=data)
     await session.commit()
+
+    logger.info(
+        'Создан слот id=%s в кафе id=%s: %s-%s',
+        slot.id,
+        cafe_id,
+        start_time,
+        end_time,
+    )
     return slot
 
 
@@ -99,11 +123,19 @@ async def update_slot(
             changes.get('end_time', slot.end_time),
         )
 
-    return await slot_crud.update(
+    updated = await slot_crud.update(
         session=session,
         db_obj=slot,
         obj_in=TimeSlotUpdate(**changes),
     )
+    await session.commit()
+
+    logger.info(
+        'Обновлён слот id=%s: изменены поля %s',
+        slot_id,
+        ', '.join(sorted(set(fields))) or '-',
+    )
+    return updated
 
 
 async def delete_slot(

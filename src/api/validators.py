@@ -3,13 +3,13 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from repositories.user import user_crud
-from schemas.base import AuthSchema
+from schemas.base import AuthData
 from shared.core.errors import ValidationError
 from shared.models.user import User
 
 
 async def validate_login(
-    auth_data: AuthSchema,
+    auth_data: AuthData,
     session: AsyncSession,
 ) -> User:
     """Проверка логина и пароля. При неудаче — ValidationError (422)."""

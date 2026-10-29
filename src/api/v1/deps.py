@@ -63,11 +63,18 @@ async def get_current_user(
     user_id: Annotated[int, Depends(extract_user_id)],
     session: DbSession,
 ) -> User:
-    """Возвращает пользователя по ID или 401, если не найден."""
+    """Возвращает пользователя по ID или 401, если не найден/заблокирован.
+
+    Заблокированный (is_active=False) пользователь не может использовать
+    токен: доступ запрещён сразу после блокировки.
+    """
     try:
-        return await get_user(session, user_id)
+        user = await get_user(session, user_id)
     except NotFoundError:
         raise UnauthorizedError('Недействительный токен.')
+    if not user.is_active:
+        raise UnauthorizedError('Пользователь заблокирован.')
+    return user
 
 
 async def get_current_staff(
@@ -106,6 +113,9 @@ async def get_optional_user(
     except (jwt.PyJWTError, KeyError, TypeError, ValueError):
         return None
     try:
-        return await get_user(session, user_id)
+        user = await get_user(session, user_id)
     except NotFoundError:
         return None
+    if not user.is_active:
+        return None
+    return user

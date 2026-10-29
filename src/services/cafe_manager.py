@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from repositories.cafe import cafe_crud
 from repositories.cafe_manager import cafe_manager_crud
-from shared.core.errors import ConflictError, NotFoundError
+from shared.core.errors import NotFoundError, ValidationError
 from shared.models.cafe_manager import CafeManager
 
 from .access import ensure_admin
@@ -33,7 +33,7 @@ async def _ensure_users_exist(
     )
     missing = set(manager_ids) - found
     if missing:
-        raise ConflictError(
+        raise ValidationError(
             f'Пользователи не найдены: {sorted(missing)}.',
         )
 
@@ -52,7 +52,7 @@ async def _ensure_managers_free(
         exclude_cafe_id=cafe_id,
     )
     if busy:
-        raise ConflictError(
+        raise ValidationError(
             f'Менеджеры уже привязаны к другому кафе: {sorted(busy)}.',
         )
 
@@ -160,7 +160,7 @@ async def add_cafe_manager(
         user_id=user_id,
     )
     if existing is not None:
-        raise ConflictError(
+        raise ValidationError(
             f'Менеджер {user_id} уже привязан к кафе {cafe_id}.',
         )
 

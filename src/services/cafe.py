@@ -1,5 +1,6 @@
 """Бизнес-логика кафе."""
 
+import logging
 import uuid
 from typing import Any
 
@@ -10,14 +11,16 @@ from schemas.cafe import CafeUpdate
 from shared.core.errors import NotFoundError, ValidationError
 from shared.models.cafe import Cafe
 
-from .access import ensure_admin, ensure_cafe_access
+from .access import ensure_admin, ensure_cafe_access, ensure_staff
 from .cafe_manager import (
     delete_cafe_managers,
     sync_cafe_managers,
 )
 
+logger = logging.getLogger(__name__)
+
 CAFE_EDITABLE_FIELDS = frozenset(
-    {'name', 'address', 'phone', 'description', 'photo_id'},
+    {'name', 'address', 'phone', 'description', 'photo_id', 'is_active'},
 )
 
 
@@ -40,15 +43,15 @@ async def get_cafe(
 
 async def get_cafes(
     session: AsyncSession,
-    include_inactive: bool = False,
+    is_active: bool | None = None,
 ) -> list[Cafe]:
     """Возвращает список кафе.
 
-    include_inactive=True — для персонала, видны мягко удалённые кафе.
+    is_active=None — все кафе; True — только активные; False — только неактивные.
     """
     cafes = await cafe_crud.get_multi(session=session)
-    if not include_inactive:
-        cafes = [cafe for cafe in cafes if cafe.is_active]
+    if is_active is not None:
+        cafes = [cafe for cafe in cafes if cafe.is_active == is_active]
     return sorted(cafes, key=lambda cafe: cafe.id)
 
 
@@ -59,14 +62,14 @@ async def create_cafe(
     address: str,
     phone: str,
     description: str | None,
-    photo_id: uuid.UUID,
+    photo_id: uuid.UUID | None = None,
     managers_id: list[int] | None = None,
 ) -> Cafe:
     """Создаёт кафе и привязывает менеджеров.
 
     Длины и формат полей проверяет схема CafeCreate.
     """
-    ensure_admin(actor_role)
+    ensure_staff(actor_role)
 
     cafe = await cafe_crud.create_from_dict(
         session=session,
@@ -84,6 +87,13 @@ async def create_cafe(
         await session.refresh(cafe, attribute_names=['managers'])
 
     await session.commit()
+
+    logger.info(
+        'Создано кафе id=%s: name=%s, address=%s',
+        cafe.id,
+        name,
+        address,
+    )
     return cafe
 
 
@@ -127,7 +137,13 @@ async def update_cafe(
             db_obj=cafe,
             obj_in=CafeUpdate(**changes),
         )
+    await session.commit()
 
+    logger.info(
+        'Обновлено кафе id=%s: изменены поля %s',
+        cafe_id,
+        ', '.join(sorted(set(fields))) or '-',
+    )
     return cafe
 
 

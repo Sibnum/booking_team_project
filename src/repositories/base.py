@@ -1,5 +1,6 @@
 """Базовый CRUD-класс для репозиториев."""
 
+import uuid
 from typing import Any, Generic, TypeVar
 
 from pydantic import BaseModel
@@ -19,7 +20,7 @@ class CRUDBase(Generic[ModelType]):
     async def get(
         self,
         session: AsyncSession,
-        obj_id: int,
+        obj_id: int | uuid.UUID,
     ) -> ModelType | None:
         """Получить запись по id."""
         return await session.get(self.model, obj_id)

@@ -12,9 +12,9 @@ class Settings(BaseSettings):
     """Настройки приложения."""
 
     # Общие настройки
-    title: str = 'Базовый набор FastAPI+SQLAlchemy+Postgres'
-    version: str = '0.0.1'
-    description: str = 'Основа для приложения'
+    title: str = 'Система бронирования мест в кафе'
+    version: str = '0.0.3'
+    description: str = 'Система бронирования мест в кафе'
 
     # Настройки подключения к БД
     postgres_user: str

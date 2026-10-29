@@ -1,5 +1,6 @@
 """Бизнес-логика пользователей."""
 
+import logging
 from typing import Any
 
 from sqlalchemy.exc import IntegrityError
@@ -7,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from repositories.user import user_crud
 from schemas.user import UserUpdate
-from shared.core.errors import ConflictError, NotFoundError, ValidationError
+from shared.core.errors import NotFoundError, ValidationError
 from shared.models.user import User
 from validators import ensure_text_not_blank
 
@@ -19,6 +20,8 @@ USER_EDITABLE_FIELDS = frozenset(
 PROFILE_FIELDS = frozenset({'username', 'email', 'phone', 'tg_id'})
 STAFF_EDITABLE_FIELDS = USER_EDITABLE_FIELDS | {'is_active'}
 
+logger = logging.getLogger(__name__)
+
 UNIQUE_CONFLICT_MESSAGE = 'Пользователь с такими данными уже существует.'
 UNIQUE_VIOLATION_CODE = '23505'
 
@@ -28,9 +31,9 @@ def _is_unique_violation(exc: IntegrityError) -> bool:
     return getattr(getattr(exc, 'orig', None), 'pgcode', None) == (UNIQUE_VIOLATION_CODE)
 
 
-def _conflict_from_integrity() -> ConflictError:
-    """Превращает нарушение UNIQUE в доменный конфликт."""
-    return ConflictError(UNIQUE_CONFLICT_MESSAGE)
+def _conflict_from_integrity() -> ValidationError:
+    """Превращает нарушение UNIQUE в ошибку валидации."""
+    return ValidationError(UNIQUE_CONFLICT_MESSAGE)
 
 
 async def get_user(session: AsyncSession, user_id: int) -> User:
@@ -108,7 +111,7 @@ async def create_user(
 
     Длины полей и формат email/phone проверяет схема UserCreate.
     Уникальность email/phone/tg_id обеспечивает БД: нарушение
-    превращается в ConflictError (409).
+    превращается в ValidationError (422).
     """
     if email is None and phone is None:
         raise ValidationError('Нужен email или телефон.')
@@ -129,6 +132,13 @@ async def create_user(
             },
         )
         await session.commit()
+
+        logger.info(
+            'Создан пользователь id=%s: username=%s, role=%s',
+            user.id,
+            username,
+            role,
+        )
         return user
     except IntegrityError as exc:
         await session.rollback()
@@ -209,6 +219,12 @@ async def update_user(
             obj_in=UserUpdate(**fields),
         )
         await session.commit()
+
+        logger.info(
+            'Обновлён пользователь id=%s: изменены поля %s',
+            user_id,
+            ', '.join(sorted(fields)) or '-',
+        )
         return updated
     except IntegrityError as exc:
         await session.rollback()

@@ -8,11 +8,11 @@ from pydantic_extra_types.phone_numbers import PhoneNumber
 from .constants import MAX_LENGTH
 
 
-class AuthSchema(BaseModel):
+class AuthData(BaseModel):
     """Схема аутентификации."""
 
     login: str
-    password: SecretStr = Field(MAX_LENGTH)
+    password: SecretStr = Field(..., max_length=MAX_LENGTH)
 
     model_config = ConfigDict(extra='forbid')
 

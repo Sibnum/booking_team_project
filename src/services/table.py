@@ -1,5 +1,6 @@
 """Бизнес-логика столов."""
 
+import logging
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,14 +13,27 @@ from shared.models.table import Table
 
 from .access import ensure_cafe_access
 
-TABLE_EDITABLE_FIELDS = frozenset({'description', 'seat_number'})
+logger = logging.getLogger(__name__)
+
+TABLE_EDITABLE_FIELDS = frozenset(
+    {'description', 'seat_number', 'is_active'},
+)
 SEAT_NUMBER_MIN = 1
 
 
-async def get_table(session: AsyncSession, table_id: int) -> Table:
-    """Возвращает активный стол по ID."""
+async def get_table(
+    session: AsyncSession,
+    table_id: int,
+    include_inactive: bool = False,
+) -> Table:
+    """Возвращает стол по ID.
+
+    include_inactive=True — для персонала: «мягко удалённые» столы видны.
+    """
     table = await table_crud.get(session=session, obj_id=table_id)
-    if table is None or not table.is_active:
+    if table is None:
+        raise NotFoundError(f'Стол {table_id} не найден.')
+    if not table.is_active and not include_inactive:
         raise NotFoundError(f'Стол {table_id} не найден.')
     return table
 
@@ -27,17 +41,21 @@ async def get_table(session: AsyncSession, table_id: int) -> Table:
 async def get_tables(
     session: AsyncSession,
     cafe_id: int | None = None,
+    is_active: bool | None = None,
 ) -> list[Table]:
-    """Возвращает список активных столов."""
+    """Возвращает список столов кафе.
+
+    is_active=None — все столы; True — только активные; False — только неактивные.
+    """
     if cafe_id is None:
         tables = await table_crud.get_multi(session=session)
     else:
         tables = await table_crud.get_by_cafe(session=session, cafe_id=cafe_id)
 
-    return sorted(
-        (table for table in tables if table.is_active),
-        key=lambda table: table.id,
-    )
+    if is_active is not None:
+        tables = [table for table in tables if table.is_active == is_active]
+
+    return sorted(tables, key=lambda table: table.id)
 
 
 def _validate_seat_number(seat_number: int) -> None:
@@ -76,6 +94,13 @@ async def create_table(
 
     table = await table_crud.create_from_dict(session=session, data=data)
     await session.commit()
+
+    logger.info(
+        'Создан стол id=%s в кафе id=%s: seat_number=%s',
+        table.id,
+        cafe_id,
+        seat_number,
+    )
     return table
 
 
@@ -101,11 +126,19 @@ async def update_table(
     if 'seat_number' in changes:
         _validate_seat_number(changes['seat_number'])
 
-    return await table_crud.update(
+    updated = await table_crud.update(
         session=session,
         db_obj=table,
         obj_in=TableUpdate(**changes),
     )
+    await session.commit()
+
+    logger.info(
+        'Обновлён стол id=%s: изменены поля %s',
+        table_id,
+        ', '.join(sorted(set(fields))) or '-',
+    )
+    return updated
 
 
 async def delete_table(

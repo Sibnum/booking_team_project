@@ -118,7 +118,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"role\":\"manager\"}",
+              "raw": "{\"role\":\"MANAGER\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3462,7 +3462,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"status\":\"cancelled\"}",
+              "raw": "{\"status\":\"CANCELED\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3505,7 +3505,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"status\":\"completed\"}",
+              "raw": "{\"status\":\"COMPLETED\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3548,7 +3548,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"status\":\"booking\"}",
+              "raw": "{\"status\":\"BOOKING\"}",
               "options": {
                 "raw": {
                   "language": "json"
